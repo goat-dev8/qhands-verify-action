@@ -1,0 +1,52 @@
+name: QHands Verify
+description: Re-verify QHands history roots and task receipts against Concordium testnet, trusting neither the QHands API nor Ed25519.
+author: goat-dev8
+branding:
+  icon: shield
+  color: blue
+inputs:
+  api-url:
+    description: Base URL of a QHands API serving /history/<date> and /proof/<task>
+    required: false
+    default: https://qhands-api.onrender.com
+  date:
+    description: Day to verify (YYYY-MM-DD). Defaults to yesterday (UTC). Set to "skip" to verify only a task.
+    required: false
+    default: ''
+  history-key-sha256:
+    description: Pinned sha256 of the SLH-DSA history public key (recommended).
+    required: false
+    default: ''
+  task:
+    description: Optional QHands task id (T-...) whose receipts and Q-Seals are re-verified as well.
+    required: false
+    default: ''
+  cli-version:
+    description: Version of the qhands-verify npm package to run.
+    required: false
+    default: 0.1.0
+  grpc:
+    description: Concordium testnet gRPC node host:port.
+    required: false
+    default: grpc.testnet.concordium.com:20000
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with: { node-version: 22 }
+    - name: Verify
+      shell: bash
+      env:
+        QHANDS_API_URL: ${{ inputs.api-url }}
+        QHANDS_GRPC: ${{ inputs.grpc }}
+        DAY: ${{ inputs.date }}
+        PIN: ${{ inputs.history-key-sha256 }}
+        TASK: ${{ inputs.task }}
+        VER: ${{ inputs.cli-version }}
+      run: |
+        V="npx --yes qhands-verify@$VER"
+        if [ "$DAY" != "skip" ]; then
+          DAY="${DAY:-$(date -u -d 'yesterday' +%F)}"
+          $V day "$DAY" --api "$QHANDS_API_URL" --chain ${PIN:+--history-key "$PIN"}
+        fi
+        if [ -n "$TASK" ]; then $V task "$TASK" --api "$QHANDS_API_URL" --chain; fi
